@@ -1,0 +1,2974 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SPECTRUM // STUDIO v2.1 — 60fps Audio Visualizer & Exporter</title>
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & RESET (Obsidian / Zinc Studio Aesthetic)
+       ========================================================================== */
+    :root {
+      --bg-base: #07080a;
+      --bg-panel: #0e1014;
+      --bg-surface: #161920;
+      --bg-surface-hover: #1f232d;
+      --border-subtle: #20242e;
+      --border-strong: #2f3544;
+      --text-primary: #f1f3f7;
+      --text-secondary: #98a0b0;
+      --text-muted: #5d6473;
+      --accent: #ffffff;
+      --accent-soft: rgba(255, 255, 255, 0.12);
+      --record: #ef4444;
+      --success: #22c55e;
+      --radius-sm: 5px;
+      --radius-md: 8px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --header-h: 48px;
+      --transport-h: 56px;
+      --drawer-w: 336px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #464f63; }
+
+    /* ==========================================================================
+       APP SHELL & CLEAN MODE
+       ========================================================================== */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    body.ui-hidden .top-bar,
+    body.ui-hidden .inspector,
+    body.ui-hidden .transport-bar,
+    body.ui-hidden .stage-badge {
+      display: none !important;
+    }
+    body.ui-hidden .stage-area {
+      padding: 0;
+      background: #000;
+    }
+    body.ui-hidden .exit-clean-btn {
+      display: inline-flex;
+    }
+
+    .exit-clean-btn {
+      display: none;
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 200;
+      background: rgba(14, 16, 20, 0.8);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      cursor: pointer;
+      align-items: center;
+      gap: 6px;
+      opacity: 0.4;
+      transition: opacity 0.2s;
+    }
+    .exit-clean-btn:hover { opacity: 1; }
+
+    /* ==========================================================================
+       TOP BAR (Mobile-Safe Left Padding + Clear Customize Button)
+       ========================================================================== */
+    .top-bar {
+      height: var(--header-h);
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px 0 56px; /* Safe left space for mobile overlay close buttons */
+      gap: 10px;
+      flex-shrink: 0;
+      z-index: 30;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .brand-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+    .brand .dim { color: var(--text-muted); font-weight: 400; }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 2px 0;
+    }
+    .top-actions::-webkit-scrollbar { display: none; }
+
+    .track-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 0 9px;
+      height: 29px;
+      max-width: 190px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+    .track-pill .track-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--text-primary);
+    }
+
+    /* Buttons & Inputs */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 29px;
+      padding: 0 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s, color 0.14s;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .btn:hover {
+      background: var(--bg-surface-hover);
+      border-color: var(--border-strong);
+    }
+    .btn:active { transform: translateY(0.5px); }
+    .btn-primary {
+      background: var(--text-primary);
+      color: #07080a;
+      border-color: var(--text-primary);
+      font-weight: 600;
+    }
+    .btn-primary:hover {
+      background: #ffffff;
+      border-color: #ffffff;
+    }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #f87171;
+    }
+    .btn-danger:hover {
+      background: rgba(239, 68, 68, 0.25);
+      border-color: #ef4444;
+    }
+    .btn.active {
+      background: var(--text-primary);
+      color: #07080a;
+      border-color: var(--text-primary);
+    }
+    .btn-icon { width: 29px; padding: 0; }
+    .btn:disabled { opacity: 0.45; pointer-events: none; }
+
+    select.studio-select {
+      height: 29px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      border-radius: var(--radius-sm);
+      padding: 0 24px 0 8px;
+      font-family: var(--font-sans);
+      font-size: 11px;
+      outline: none;
+      cursor: pointer;
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2398a0b0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 6px center;
+      flex-shrink: 0;
+    }
+    select.studio-select:hover, select.studio-select:focus {
+      border-color: var(--border-strong);
+    }
+
+    /* ==========================================================================
+       WORKSPACE (STAGE + COLLAPSIBLE INSPECTOR DRAWER)
+       ========================================================================== */
+    .workspace {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .main-column {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .stage-area {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: #07080a;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .canvas-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-width: 100%;
+      max-height: 100%;
+      background: #000;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.75);
+      overflow: hidden;
+    }
+
+    canvas#visualizerCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .stage-badge {
+      position: absolute;
+      bottom: 10px;
+      right: 12px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      background: rgba(14, 16, 20, 0.75);
+      border: 1px solid var(--border-subtle);
+      padding: 3px 7px;
+      border-radius: 4px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .rec-indicator {
+      display: none;
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(14, 16, 20, 0.9);
+      border: 1px solid rgba(239, 68, 68, 0.55);
+      border-radius: var(--radius-sm);
+      padding: 5px 10px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #fca5a5;
+      align-items: center;
+      gap: 7px;
+      z-index: 15;
+    }
+    .rec-indicator.visible { display: flex; }
+    .rec-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--record);
+      animation: pulseRec 1s infinite;
+    }
+    @keyframes pulseRec {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.2; }
+    }
+
+    /* ==========================================================================
+       BOTTOM TRANSPORT BAR
+       ========================================================================== */
+    .transport-bar {
+      height: var(--transport-h);
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
+      gap: 12px;
+      flex-shrink: 0;
+      z-index: 25;
+    }
+
+    .transport-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .play-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      color: #07080a;
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.15s;
+      flex-shrink: 0;
+    }
+    .play-btn:hover { background: #ffffff; }
+    .play-btn:active { transform: scale(0.94); }
+
+    .timecode {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      min-width: 112px;
+    }
+    .timecode .current { color: var(--text-primary); }
+
+    .scrub-container {
+      flex: 1;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      position: relative;
+      cursor: pointer;
+      min-width: 70px;
+    }
+    .scrub-track {
+      width: 100%;
+      height: 4px;
+      background: var(--bg-surface-hover);
+      border-radius: 2px;
+      position: relative;
+      overflow: hidden;
+    }
+    .scrub-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--text-primary);
+      border-radius: 2px;
+      pointer-events: none;
+    }
+    .scrub-thumb {
+      position: absolute;
+      top: 50%;
+      left: 0%;
+      width: 11px;
+      height: 11px;
+      background: #ffffff;
+      border-radius: 50%;
+      transform: translate(-50%, -50%) scale(0);
+      transition: transform 0.12s;
+      pointer-events: none;
+    }
+    .scrub-container:hover .scrub-thumb,
+    .scrub-container.dragging .scrub-thumb {
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    .volume-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 88px;
+    }
+
+    .fps-lock-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 8px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .fps-lock-btn.locked {
+      border-color: rgba(255, 255, 255, 0.25);
+      color: var(--text-primary);
+    }
+    .fps-lock-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+    .fps-lock-btn.locked .fps-lock-dot {
+      background: var(--success);
+    }
+
+    /* ==========================================================================
+       INSPECTOR DRAWER (4 Tabs, Smooth Scroll, Mobile-Overlay Friendly)
+       ========================================================================== */
+    .inspector {
+      width: var(--drawer-w);
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      z-index: 40;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .inspector.collapsed {
+      display: none;
+    }
+
+    .inspector-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-base);
+      flex-shrink: 0;
+    }
+    .tab-btn {
+      height: 36px;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: color 0.14s, border-color 0.14s, background 0.14s;
+    }
+    .tab-btn:hover { color: var(--text-primary); }
+    .tab-btn.active {
+      color: var(--text-primary);
+      border-bottom-color: var(--text-primary);
+      background: var(--bg-panel);
+    }
+
+    .inspector-content {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 14px;
+    }
+
+    .tab-pane {
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .tab-pane.active { display: flex; }
+
+    .control-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-bottom: 13px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .control-section:last-child {
+      border-bottom: none;
+      padding-bottom: 6px;
+    }
+
+    .section-title {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .control-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .control-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .control-label {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .control-value {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-primary);
+    }
+
+    /* Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: var(--bg-surface-hover);
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      border: 2px solid var(--bg-panel);
+      cursor: pointer;
+    }
+
+    /* Segmented Controls */
+    .segmented {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      background: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-btn {
+      height: 25px;
+      background: transparent;
+      border: none;
+      border-radius: 3px;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      cursor: pointer;
+      transition: background 0.14s, color 0.14s;
+    }
+    .seg-btn:hover { color: var(--text-primary); }
+    .seg-btn.active {
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    /* Toggle Switch */
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 2px 0;
+      gap: 8px;
+    }
+    .switch {
+      position: relative;
+      width: 32px;
+      height: 18px;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .switch-slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: var(--bg-surface-hover);
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      transition: 0.15s;
+    }
+    .switch-slider::before {
+      content: "";
+      position: absolute;
+      height: 12px;
+      width: 12px;
+      left: 2px;
+      bottom: 2px;
+      background: var(--text-secondary);
+      border-radius: 50%;
+      transition: 0.15s;
+    }
+    .switch input:checked + .switch-slider {
+      background: var(--text-primary);
+      border-color: var(--text-primary);
+    }
+    .switch input:checked + .switch-slider::before {
+      transform: translateX(14px);
+      background: #07080a;
+    }
+
+    /* Color Chips */
+    .color-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+    .color-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 4px 6px;
+      cursor: pointer;
+    }
+    .color-chip input[type="color"] {
+      -webkit-appearance: none;
+      border: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 3px;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+    .color-chip input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    .color-chip input[type="color"]::-webkit-color-swatch {
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 3px;
+    }
+    .color-chip span {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-secondary);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .info-box {
+      background: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 9px 10px;
+      font-size: 11px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+    }
+    .badge-inline {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 3px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .export-progress-wrap {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+    }
+    .export-progress-wrap.visible { display: flex; }
+    .progress-bar-bg {
+      width: 100%;
+      height: 5px;
+      background: var(--bg-base);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--record);
+      transition: width 0.1s linear;
+    }
+
+    /* Last Export Preview Card */
+    .last-export-card {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--bg-base);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+    }
+    .last-export-card.visible { display: flex; }
+    .last-export-card video {
+      width: 100%;
+      max-height: 148px;
+      background: #000;
+      border-radius: 4px;
+      border: 1px solid var(--border-subtle);
+    }
+    .last-export-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-secondary);
+    }
+    .last-export-meta .verified-dur {
+      color: var(--success);
+      font-weight: 600;
+    }
+
+    /* Drag & Drop Overlay */
+    .drop-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 8, 10, 0.88);
+      backdrop-filter: blur(4px);
+      z-index: 300;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .drop-overlay.active { display: flex; }
+    .drop-box {
+      border: 1px dashed var(--text-primary);
+      background: var(--bg-panel);
+      padding: 32px 48px;
+      border-radius: var(--radius-md);
+      text-align: center;
+    }
+    .drop-box h3 { font-size: 15px; font-weight: 500; margin-bottom: 6px; }
+    .drop-box p { color: var(--text-secondary); font-family: var(--font-mono); font-size: 11px; }
+
+    /* Toast */
+    .toast-container {
+      position: fixed;
+      bottom: 68px;
+      left: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 250;
+      pointer-events: none;
+    }
+    .toast {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 11px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Responsive Mobile & Landscape Drawer Overlay */
+    @media (max-width: 960px), (max-height: 520px) {
+      .inspector {
+        position: fixed;
+        top: var(--header-h);
+        right: 0;
+        bottom: var(--transport-h);
+        width: min(330px, 88vw);
+        box-shadow: -14px 0 36px rgba(0, 0, 0, 0.7);
+      }
+      .volume-group { display: none; }
+      .track-pill { max-width: 125px; }
+      .brand .hide-sm { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Hidden File Inputs -->
+  <input type="file" id="audioFileInput" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a" style="display:none" />
+  <input type="file" id="bgImageInput" accept="image/*" style="display:none" />
+  <input type="file" id="jsonFileInput" accept=".json,application/json" style="display:none" />
+
+  <!-- Exit Clean Mode -->
+  <button class="exit-clean-btn" id="exitCleanBtn" title="Show UI (H)">
+    SHOW UI <span style="opacity:0.55">[H]</span>
+  </button>
+
+  <!-- Drag & Drop Overlay -->
+  <div class="drop-overlay" id="dropOverlay">
+    <div class="drop-box">
+      <h3>Drop Audio File</h3>
+      <p>MP3 · WAV · FLAC · OGG · M4A</p>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <div class="app-shell">
+    <!-- ========================================================================
+         TOP BAR
+         ======================================================================== -->
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-dot"></div>
+        SPECTRUM <span class="dim hide-sm">// STUDIO v2.1</span>
+      </div>
+
+      <div class="top-actions">
+        <div class="track-pill" title="Current audio source">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          <span class="track-name" id="trackName">No audio loaded</span>
+        </div>
+
+        <button class="btn btn-primary" id="uploadAudioBtn">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Load Audio
+        </button>
+
+        <button class="btn" id="testAudioBtn" title="Play punchy electronic test beat">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+          Test Beat
+        </button>
+
+        <select class="studio-select" id="presetSelect" title="Presets">
+          <option value="studioCrispWhite">Preset: Studio Crisp White</option>
+          <option value="monstercatClean">Preset: Monstercat Clean</option>
+          <option value="neonCyanViolet">Preset: Neon Cyan / Violet</option>
+          <option value="chromaGreen">Preset: Chroma Green (1080p)</option>
+          <option value="crimsonBass">Preset: Crimson Bass</option>
+          <option value="minimalLine">Preset: Minimal Line</option>
+        </select>
+
+        <button class="btn btn-icon" id="hideUiBtn" title="Hide UI / Clean Mode (H)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+        </button>
+
+        <button class="btn active" id="toggleInspectorBtn" title="Open / Close Customize Panel">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          Customize
+        </button>
+      </div>
+    </header>
+
+    <!-- ========================================================================
+         MAIN WORKSPACE
+         ======================================================================== -->
+    <div class="workspace">
+      <div class="main-column">
+        <main class="stage-area" id="stageArea">
+          <div class="rec-indicator" id="recIndicator">
+            <div class="rec-dot"></div>
+            <span id="recIndicatorText">REC 00:00.0</span>
+          </div>
+
+          <div class="canvas-wrapper" id="canvasWrapper">
+            <canvas id="visualizerCanvas" width="1920" height="1080"></canvas>
+          </div>
+
+          <div class="stage-badge" id="stageBadge">16:9 · 1920×1080</div>
+        </main>
+
+        <!-- Bottom Transport Bar -->
+        <footer class="transport-bar">
+          <div class="transport-controls">
+            <button class="play-btn" id="playPauseBtn" title="Play / Pause (Space)">
+              <svg id="playIcon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              <svg id="pauseIcon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style="display:none"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+            </button>
+            <button class="btn btn-icon" id="loopBtn" title="Loop Track">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            </button>
+          </div>
+
+          <div class="timecode">
+            <span class="current" id="timeCurrent">00:00.0</span> / <span id="timeTotal">00:00.0</span>
+          </div>
+
+          <div class="scrub-container" id="scrubContainer">
+            <div class="scrub-track">
+              <div class="scrub-fill" id="scrubFill"></div>
+            </div>
+            <div class="scrub-thumb" id="scrubThumb"></div>
+          </div>
+
+          <div class="volume-group">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#98a0b0" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+            <input type="range" id="volumeSlider" min="0" max="1" step="0.01" value="0.85" />
+          </div>
+
+          <button class="fps-lock-btn locked" id="fpsLockBtn" title="Toggle 60 FPS Frame Lock (recommended for 120Hz displays)">
+            <span class="fps-lock-dot"></span>
+            <span id="fpsBadge">60 FPS</span>
+          </button>
+        </footer>
+      </div>
+
+      <!-- ======================================================================
+           RIGHT-HAND INSPECTOR DRAWER
+           ====================================================================== -->
+      <aside class="inspector" id="inspector">
+        <div class="inspector-tabs">
+          <button class="tab-btn active" data-tab="style">Style</button>
+          <button class="tab-btn" data-tab="dsp">Dynamics</button>
+          <button class="tab-btn" data-tab="color">Color & BG</button>
+          <button class="tab-btn" data-tab="export">Export</button>
+        </div>
+
+        <div class="inspector-content">
+          <!-- ==================== TAB 1: STYLE & LAYOUT ==================== -->
+          <div class="tab-pane active" id="tab-style">
+            <div class="control-section">
+              <div class="section-title">Visualizer Mode</div>
+              <div class="control-row">
+                <select class="studio-select" id="cfg-mode">
+                  <option value="mirror-bars">Mirror Bars (Vertical Center)</option>
+                  <option value="bars">Bars (Bottom Aligned)</option>
+                  <option value="curve">Smooth Curve (Bezier Wave)</option>
+                  <option value="led">Segmented LED</option>
+                  <option value="radial">Radial / Ring</option>
+                </select>
+              </div>
+              <div class="control-row">
+                <label class="control-label">Horizontal Symmetry</label>
+                <div class="segmented" data-bind="hSymmetry">
+                  <button class="seg-btn active" data-val="ltr">Left→Right</button>
+                  <button class="seg-btn" data-val="center-out">Center-Out</button>
+                  <button class="seg-btn" data-val="outside-in">Outside-In</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="control-section">
+              <div class="section-title">Geometry</div>
+              <div class="control-row">
+                <div class="control-header">
+                  <span class="control-label">Bar / Point Count</span>
+                  <span class="control-value" id="val-barCount">72</span>
+                </div>
+                <input type="range" id="cfg-barCount" min="16" max="160" step="2" value="72" />
+              </div>
+              <div class="control-row">
+                <div class="control-header">
+                  <span class="control-label">Bar Width Ratio</span>
+                  <span class="control-value" id="val-barWidthRatio">0.58</span>
+                </div>
+                <input type="range" id="cfg-barWidthRatio" min="0.15" max="0.95" step="0.01" value="0.58" />
+              </div>
+              <div class="control-row">
+                <div class="control-header">
+                  <span class="control-label">Corner Radius</span>
+                  <span class="control-value" id="val-cornerRadius">3px</span>
+                </div>
+                <input type="range" id="cfg-cornerRadius" min="0" max="20" step="1" value="3" />
+              </div>
+              <div class="control-row">
+                <div class="control-header">
+                  <span class="control-label">Spectrum Width</span>
+                  <span class="control-value" id="val-widthPct">80%</span>
+                </div>
+                <input type="range" id="cfg-widthPct" min="30" max="100" step="1" value="80" />
+              </div>
+              <div class="control-row">
+                <div class="control-header">
+                  <span class="control-label">Height Scale</span>
+                  <span class="control-value" id="val-heightPct">72%</span>
+                </div>
+                <input type="range" id="cfg-heightPct" min="20" max="100" step="1" value="72" />
+              </div>
+              <div class="control-row">
+                <div class="control-header">
+                  <span class="control-label">Vertical Offset Y</span>
+                  <span class="control-value" id="val-posY">0%</span>
+                </div>
+                <input type="range" id="cfg-posY" min="-35" max="35" step="1" value="0" />
+              </div>
+            </div>
+
+            <div class="control-section">
+              <div class="section-title">Peak Hold & Mode Options</div>
+              <div class="toggle-row">
+                <span class="control-label">Peak Hold Caps</span>
+                <label class="switch">
+                  <input type="checkbox" id="cfg-peakCaps" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="control-row" id="opt-peakFall">
+                <div class="control-header">
+                  <span class="control-label">Peak Fall Speed</span>
+                  <span class="control-value" id="val-peakFall">0.35</span>
+                </div>
+                <input type="range" id="cfg-peakFall" min="0.08" max="1.2" step="0.02" value="0.35" />
+              </div>
+              <div class="control-row" id="opt-radialRadius" style="display:none">
+                <div class="control-header">
+                  <span class="control-label">Inner Ring Radius</span>
+                  <span class="control-value" id="val-radialRadius">20%</span>
+                </div>
+                <input type="range" id="cfg-radialRadius" min="8" max="38" step="1" value="20" />
+              </div>
+              <div class="control-row" id="opt-ledBlockH" style="display:none">
+                <div class="control-header">
+                  <span class="control-label">LED Block Height</span>
+                  <span class="control-value" id="val-ledBlockH">8px</span>
+                </div>
+                <input type="range" id="cfg-ledBlockH" min="3" max="20" step="1" value="8" />
+              </div>
+            </div>
+          </div>
+
+          <!-- ==================== TAB 2: DYNAMICS (DSP) ==================== -->
+          <div class="tab-pane" id="tab-dsp">
+            <div class="control-section">
+              <div class="section-title">Anti-Clipping & Auto-Gain (AGC)</div>
+              <div class="toggle-row">
+                <span class="control-label">Dynamic Auto-Gain (AGC)</span>
+                <label class="switch">
+                  <input type="checkbox" id="cfg-agc" checked />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="control-row">
+                <div class="control-header">
+                  <span class="control-label">Input Gain / Sensitivity</span>
+                  <span class="control-value" id="val-gain">1.00x</span>
+                </div>
+                <input type="range" id="cfg-gain" min="0.4" max="2.5" step="0.05" value="1.0" />
+              </div>
+              <div class="control-row">
+                <div class="control-header">
+                  <span class="control-label">Dynamic Contrast (Power)</span>
+                  <span class="control-value" id="val-contrast">2.00</span>
+                </div>
+                <input type="range" id="cfg-contrast" min="0.8" max="3.5" step="0.05" value="2.0" />
+              </div>
+            </div>
+
+            <div class="control-section">
+              <div class="section-title">Envelope & Spatial Smoothing</div>
+              <div class="control-row">
+                <div class="control-header">
+                  <span class="control-label">Attack Speed (Rise)</span>
+                  <span class="control-value" id="val-attack">0.75</span>
+                </div>
+                <input type="range" id="cfg-attack" min="0.15" max="1.0" step="0.02" value="0.75" />
+              </div>
+              <div class="control-row">
+                <div class="control-header">
+                  <span class="control-label">Decay Speed (Fall)</span>
+                  <span class="control-value" id="val-decay">0.28</span>
+                </div>
+                <input type="range" id="cfg-decay" min="0.05" max="0.85" step="0.01" value="0.28" />
+              </div>
+              <div class="control-row">
+                <div class="control-header">
+                  <span class="control-label">Spatial Smoothing Passes</span>
+                  <span class="control-value" id="val-spatialSmooth">1</span>
+                </div>
+                <input type="range" id="cfg-spatialSmooth" min="0" max="4" step="1" value="1" />
+              </div>
+            </div>
+
+            <div class="control-section">
+              <div class="section-title">Frequency & Tilt EQ</div>
+              <div class="control-row">
+                <div class="control-header">
+                  <span class="control-label">Tilt EQ (dB / Octave)</span>
+                  <span class="control-value" id="val-tiltDb">+3.0 dB</span>
+                </div>
+                <input type="range" id="cfg-tiltDb" min="-6" max="12" step="0.5" value="3.0" />
+              </div>
+              <div class="control-row">
+                <div class="control-header">
+                  <span class="control-label">Min Frequency</span>
+                  <span class="control-value" id="val-minFreq">32 Hz</span>
+                </div>
+                <input type="range" id="cfg-minFreq" min="20" max="250" step="2" value="32" />
+              </div>
+              <div class="control-row">
+                <div class="control-header">
+                  <span class="control-label">Max Frequency</span>
+                  <span class="control-value" id="val-maxFreq">15000 Hz</span>
+                </div>
+                <input type="range" id="cfg-maxFreq" min="4000" max="20000" step="250" value="15000" />
+              </div>
+              <div class="control-row">
+                <label class="control-label">FFT Size</label>
+                <select class="studio-select" id="cfg-fftSize">
+                  <option value="1024">1024</option>
+                  <option value="2048">2048</option>
+                  <option value="4096" selected>4096 (Recommended)</option>
+                  <option value="8192">8192 (High Bass Detail)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- ==================== TAB 3: COLOR & BG ==================== -->
+          <div class="tab-pane" id="tab-color">
+            <div class="control-section">
+              <div class="section-title">Spectrum Color</div>
+              <div class="control-row">
+                <label class="control-label">Color Mode</label>
+                <select class="studio-select" id="cfg-colorMode">
+                  <option value="solid">Solid Color</option>
+                  <option value="h-gradient">Horizontal Gradient</option>
+                  <option value="v-gradient">Vertical Gradient</option>
+                </select>
+              </div>
+
+              <div class="color-grid">
+                <label class="color-chip">
+                  <input type="color" id="cfg-color1" value="#ffffff" />
+                  <span>C1</span>
+                </label>
+                <label class="color-chip" id="chip-color2">
+                  <input type="color" id="cfg-color2" value="#38bdf8" />
+                  <span>C2</span>
+                </label>
+                <label class="color-chip" id="chip-color3">
+                  <input type="color" id="cfg-color3" value="#a855f7" />
+                  <span>C3</span>
+                </label>
+              </div>
+
+              <div class="control-row">
+                <div class="control-header">
+                  <span class="control-label">Glow Blur</span>
+                  <span class="control-value" id="val-glowBlur">8px</span>
+                </div>
+                <input type="range" id="cfg-glowBlur" min="0" max="36" step="1" value="8" />
+              </div>
+              <div class="control-row">
+                <div class="control-header">
+                  <span class="control-label">Glow Intensity</span>
+                  <span class="control-value" id="val-glowAlpha">0.35</span>
+                </div>
+                <input type="range" id="cfg-glowAlpha" min="0" max="1" step="0.05" value="0.35" />
+              </div>
+            </div>
+
+            <div class="control-section">
+              <div class="section-title">Background</div>
+              <div class="control-row">
+                <label class="control-label">Background Type</label>
+                <select class="studio-select" id="cfg-bgType">
+                  <option value="solid">Solid Color</option>
+                  <option value="chroma-green">Chroma Green (#00FF00)</option>
+                  <option value="chroma-blue">Chroma Blue (#0000FF)</option>
+                  <option value="image">Image Upload</option>
+                </select>
+              </div>
+
+              <div class="control-row" id="bgSolidRow">
+                <label class="color-chip" style="width:100%">
+                  <input type="color" id="cfg-bgColor" value="#000000" />
+                  <span id="val-bgColor">#000000</span>
+                </label>
+              </div>
+
+              <div id="bgImageControls" style="display:none; flex-direction:column; gap:10px;">
+                <button class="btn" id="uploadBgBtn">Upload Background Image</button>
+                <div class="control-row">
+                  <div class="control-header">
+                    <span class="control-label">Image Blur</span>
+                    <span class="control-value" id="val-bgBlur">0px</span>
+                  </div>
+                  <input type="range" id="cfg-bgBlur" min="0" max="30" step="1" value="0" />
+                </div>
+                <div class="control-row">
+                  <div class="control-header">
+                    <span class="control-label">Dim / Darken Overlay</span>
+                    <span class="control-value" id="val-bgDim">0.45</span>
+                  </div>
+                  <input type="range" id="cfg-bgDim" min="0" max="0.95" step="0.05" value="0.45" />
+                </div>
+                <div class="toggle-row">
+                  <span class="control-label">Bass-Reactive Zoom Pulse</span>
+                  <label class="switch">
+                    <input type="checkbox" id="cfg-bgPulse" />
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ==================== TAB 4: EXPORT (60FPS) ==================== -->
+          <div class="tab-pane" id="tab-export">
+            <div class="control-section">
+              <div class="section-title">Video Output</div>
+              <div class="control-row">
+                <label class="control-label">Resolution</label>
+                <select class="studio-select" id="cfg-resolution">
+                  <option value="1920x1080">1920 × 1080 (16:9 Full HD)</option>
+                  <option value="1280x720">1280 × 720 (16:9 HD)</option>
+                  <option value="1080x1080">1080 × 1080 (1:1 Square)</option>
+                  <option value="1080x1920">1080 × 1920 (9:16 Vertical)</option>
+                  <option value="2560x1440">2560 × 1440 (16:9 QHD)</option>
+                </select>
+              </div>
+              <div class="control-row">
+                <label class="control-label">Frame Rate</label>
+                <div class="segmented" data-bind="exportFps">
+                  <button class="seg-btn active" data-val="60">60 FPS</button>
+                  <button class="seg-btn" data-val="30">30 FPS</button>
+                </div>
+              </div>
+              <div class="control-row">
+                <label class="control-label">Bitrate</label>
+                <select class="studio-select" id="cfg-bitrate">
+                  <option value="8000000">8 Mbps</option>
+                  <option value="16000000" selected>16 Mbps (Recommended)</option>
+                  <option value="25000000">25 Mbps (Master)</option>
+                </select>
+              </div>
+              <div class="toggle-row">
+                <span class="control-label">Mute Speakers During Render</span>
+                <label class="switch">
+                  <input type="checkbox" id="cfg-muteDuringRender" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="control-header">
+                <span class="control-label">Detected Codec</span>
+                <span class="badge-inline" id="codecBadge">Detecting...</span>
+              </div>
+            </div>
+
+            <div class="control-section">
+              <div class="section-title">Render & Capture</div>
+              <button class="btn btn-primary" id="renderFullBtn" style="height:34px">
+                Render Full Track (60fps)
+              </button>
+              <button class="btn" id="manualRecBtn" style="height:32px">
+                Start Manual Recording
+              </button>
+
+              <div class="export-progress-wrap" id="exportProgressWrap">
+                <div class="control-header">
+                  <span class="control-label" id="exportStatusLabel">Rendering...</span>
+                  <span class="control-value" id="exportTimeLabel">00:00 / 00:00</span>
+                </div>
+                <div class="progress-bar-bg">
+                  <div class="progress-bar-fill" id="exportProgressFill"></div>
+                </div>
+                <button class="btn btn-danger" id="cancelExportBtn" style="margin-top:4px">Stop & Save</button>
+              </div>
+
+              <!-- Last Export Verification Card -->
+              <div class="last-export-card" id="lastExportCard">
+                <div class="control-header">
+                  <span class="section-title" style="color:var(--text-primary)">Last Export</span>
+                  <span class="badge-inline" id="lastExportSize">0 MB</span>
+                </div>
+                <video id="lastExportVideo" controls playsinline preload="metadata"></video>
+                <div class="last-export-meta">
+                  <span>Verified Length:</span>
+                  <span class="verified-dur" id="lastExportDuration">Checking...</span>
+                </div>
+                <button class="btn" id="redownloadExportBtn" style="height:28px">Re-download Video</button>
+              </div>
+            </div>
+
+            <div class="control-section">
+              <div class="section-title">Preset JSON</div>
+              <div class="grid-2">
+                <button class="btn" id="saveJsonBtn">Save JSON</button>
+                <button class="btn" id="loadJsonBtn">Load JSON</button>
+              </div>
+            </div>
+
+            <div class="info-box">
+              Keep this tab <strong>visible</strong> while rendering so the browser maintains exact 60fps capture without throttling.
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * SPECTRUM // STUDIO v2
+     * Float-dB Anti-Clipping DSP + 60fps Frame-Paced Visualizer & Exporter
+     * ============================================================================
+     */
+    (() => {
+      'use strict';
+
+      /* --------------------------------------------------------------------------
+         1. CONFIG & PRESETS
+         -------------------------------------------------------------------------- */
+      const DEFAULT_CONFIG = {
+        mode: 'mirror-bars',      // mirror-bars | bars | curve | led | radial
+        hSymmetry: 'ltr',         // ltr | center-out | outside-in
+        barCount: 72,
+        barWidthRatio: 0.58,
+        cornerRadius: 3,
+        widthPct: 80,
+        heightPct: 72,
+        posY: 0,
+        peakCaps: false,
+        peakFall: 0.35,
+        radialRadius: 20,
+        ledBlockH: 8,
+
+        // DSP / Dynamics
+        agc: true,
+        gain: 1.0,
+        contrast: 2.0,
+        attack: 0.75,
+        decay: 0.28,
+        spatialSmooth: 1,
+        tiltDb: 3.0,
+        minFreq: 32,
+        maxFreq: 15000,
+        fftSize: 4096,
+
+        // Color & BG
+        colorMode: 'solid',       // solid | h-gradient | v-gradient
+        color1: '#ffffff',
+        color2: '#38bdf8',
+        color3: '#a855f7',
+        glowBlur: 8,
+        glowAlpha: 0.35,
+        bgType: 'solid',          // solid | chroma-green | chroma-blue | image
+        bgColor: '#000000',
+        bgBlur: 0,
+        bgDim: 0.45,
+        bgPulse: false,
+
+        // Export
+        resolution: '1920x1080',
+        exportFps: 60,
+        bitrate: 16000000,
+        muteDuringRender: false
+      };
+
+      const PRESETS = {
+        studioCrispWhite: {
+          ...DEFAULT_CONFIG,
+          mode: 'mirror-bars',
+          hSymmetry: 'ltr',
+          barCount: 72,
+          barWidthRatio: 0.58,
+          cornerRadius: 3,
+          contrast: 2.0,
+          colorMode: 'solid',
+          color1: '#ffffff',
+          glowBlur: 8,
+          glowAlpha: 0.35,
+          bgType: 'solid',
+          bgColor: '#000000'
+        },
+        monstercatClean: {
+          ...DEFAULT_CONFIG,
+          mode: 'bars',
+          hSymmetry: 'ltr',
+          barCount: 64,
+          barWidthRatio: 0.62,
+          cornerRadius: 2,
+          heightPct: 68,
+          contrast: 2.15,
+          spatialSmooth: 2,
+          peakCaps: false,
+          colorMode: 'solid',
+          color1: '#f8fafc',
+          glowBlur: 12,
+          glowAlpha: 0.25,
+          bgType: 'solid',
+          bgColor: '#090a0d'
+        },
+        neonCyanViolet: {
+          ...DEFAULT_CONFIG,
+          mode: 'mirror-bars',
+          hSymmetry: 'center-out',
+          barCount: 84,
+          barWidthRatio: 0.54,
+          cornerRadius: 4,
+          contrast: 2.1,
+          colorMode: 'h-gradient',
+          color1: '#22d3ee',
+          color2: '#6366f1',
+          color3: '#d946ef',
+          glowBlur: 18,
+          glowAlpha: 0.55,
+          bgType: 'solid',
+          bgColor: '#06070a'
+        },
+        chromaGreen: {
+          ...DEFAULT_CONFIG,
+          mode: 'mirror-bars',
+          hSymmetry: 'ltr',
+          barCount: 72,
+          barWidthRatio: 0.58,
+          cornerRadius: 3,
+          colorMode: 'solid',
+          color1: '#ffffff',
+          glowBlur: 0,
+          glowAlpha: 0,
+          bgType: 'chroma-green',
+          resolution: '1920x1080'
+        },
+        crimsonBass: {
+          ...DEFAULT_CONFIG,
+          mode: 'led',
+          hSymmetry: 'center-out',
+          barCount: 56,
+          barWidthRatio: 0.68,
+          cornerRadius: 1,
+          ledBlockH: 9,
+          peakCaps: true,
+          contrast: 2.25,
+          colorMode: 'v-gradient',
+          color1: '#fb7185',
+          color2: '#ef4444',
+          color3: '#7f1d1d',
+          glowBlur: 10,
+          glowAlpha: 0.4,
+          bgType: 'solid',
+          bgColor: '#080608'
+        },
+        minimalLine: {
+          ...DEFAULT_CONFIG,
+          mode: 'curve',
+          hSymmetry: 'ltr',
+          barCount: 96,
+          heightPct: 62,
+          spatialSmooth: 2,
+          contrast: 1.9,
+          colorMode: 'solid',
+          color1: '#e2e8f0',
+          glowBlur: 6,
+          glowAlpha: 0.25,
+          bgType: 'solid',
+          bgColor: '#090a0d'
+        }
+      };
+
+      let config = { ...DEFAULT_CONFIG };
+
+      /* --------------------------------------------------------------------------
+         2. AUDIO & DSP STATE
+         -------------------------------------------------------------------------- */
+      let audioCtx = null;
+      let analyser = null;
+      let speakerGain = null;
+      let exportGain = null;
+      let mediaStreamDest = null;
+      let audioEl = null;
+      let mediaElementSrc = null;
+      let audioObjectUrl = null;
+      let currentFileName = '';
+
+      // Test Beat State
+      let isTestPlaying = false;
+      let testTimer = null;
+      let testStep = 0;
+
+      // DSP Buffers (Float32 dB precision)
+      let floatBins = new Float32Array(2048);
+      let rawBars = new Float32Array(256);
+      let tempBars = new Float32Array(256);
+      let smoothedBars = new Float32Array(256);
+      let peakBars = new Float32Array(256);
+      let rollingPeakDb = -18.0; // AGC rolling ceiling tracker
+      let bassEnergy = 0;
+
+      // Background Image
+      let bgImage = null;
+
+      // Export State
+      let mediaRecorder = null;
+      let recordedChunks = [];
+      let isRecording = false;
+      let isFullTrackExport = false;
+      let recordStartTime = 0;
+      let recordAudioStartTime = 0;
+      let lastExportUrl = null;
+      let lastExportFileName = '';
+
+      // 60 FPS Frame Pacing State
+      let fpsLock60 = true;
+      let lastRafTime = performance.now();
+      let frameAccumulator = 0;
+      let renderedFrames = 0;
+      let fpsSampleStart = performance.now();
+
+      /* --------------------------------------------------------------------------
+         3. DOM REFERENCES
+         -------------------------------------------------------------------------- */
+      const canvas = document.getElementById('visualizerCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const canvasWrapper = document.getElementById('canvasWrapper');
+      const stageArea = document.getElementById('stageArea');
+      const stageBadge = document.getElementById('stageBadge');
+
+      const audioFileInput = document.getElementById('audioFileInput');
+      const bgImageInput = document.getElementById('bgImageInput');
+      const jsonFileInput = document.getElementById('jsonFileInput');
+
+      const uploadAudioBtn = document.getElementById('uploadAudioBtn');
+      const testAudioBtn = document.getElementById('testAudioBtn');
+      const trackNameEl = document.getElementById('trackName');
+      const presetSelect = document.getElementById('presetSelect');
+      const hideUiBtn = document.getElementById('hideUiBtn');
+      const exitCleanBtn = document.getElementById('exitCleanBtn');
+      const toggleInspectorBtn = document.getElementById('toggleInspectorBtn');
+      const inspector = document.getElementById('inspector');
+
+      const playPauseBtn = document.getElementById('playPauseBtn');
+      const playIcon = document.getElementById('playIcon');
+      const pauseIcon = document.getElementById('pauseIcon');
+      const loopBtn = document.getElementById('loopBtn');
+      const timeCurrentEl = document.getElementById('timeCurrent');
+      const timeTotalEl = document.getElementById('timeTotal');
+      const scrubContainer = document.getElementById('scrubContainer');
+      const scrubFill = document.getElementById('scrubFill');
+      const scrubThumb = document.getElementById('scrubThumb');
+      const volumeSlider = document.getElementById('volumeSlider');
+      const fpsLockBtn = document.getElementById('fpsLockBtn');
+      const fpsBadge = document.getElementById('fpsBadge');
+
+      const recIndicator = document.getElementById('recIndicator');
+      const recIndicatorText = document.getElementById('recIndicatorText');
+      const renderFullBtn = document.getElementById('renderFullBtn');
+      const manualRecBtn = document.getElementById('manualRecBtn');
+      const exportProgressWrap = document.getElementById('exportProgressWrap');
+      const exportStatusLabel = document.getElementById('exportStatusLabel');
+      const exportTimeLabel = document.getElementById('exportTimeLabel');
+      const exportProgressFill = document.getElementById('exportProgressFill');
+      const cancelExportBtn = document.getElementById('cancelExportBtn');
+      const codecBadge = document.getElementById('codecBadge');
+      const lastExportCard = document.getElementById('lastExportCard');
+      const lastExportVideo = document.getElementById('lastExportVideo');
+      const lastExportDuration = document.getElementById('lastExportDuration');
+      const lastExportSize = document.getElementById('lastExportSize');
+      const redownloadExportBtn = document.getElementById('redownloadExportBtn');
+
+      const dropOverlay = document.getElementById('dropOverlay');
+      const toastContainer = document.getElementById('toastContainer');
+
+      /* --------------------------------------------------------------------------
+         4. UTILITIES
+         -------------------------------------------------------------------------- */
+      function showToast(msg, duration = 2400) {
+        const el = document.createElement('div');
+        el.className = 'toast';
+        el.textContent = msg;
+        toastContainer.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.2s';
+          setTimeout(() => el.remove(), 220);
+        }, duration);
+      }
+
+      function formatTime(sec) {
+        if (!isFinite(sec) || sec < 0) return '00:00.0';
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        const d = Math.floor((sec % 1) * 10);
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${d}`;
+      }
+
+      function updateCanvasResolution() {
+        const [w, h] = config.resolution.split('x').map(Number);
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        const ratioLabel = w === h ? '1:1' : (w > h ? '16:9' : '9:16');
+        stageBadge.textContent = `${ratioLabel} · ${w}×${h}`;
+        fitCanvasToStage();
+      }
+
+      function fitCanvasToStage() {
+        const rect = stageArea.getBoundingClientRect();
+        const pad = document.body.classList.contains('ui-hidden') ? 0 : 28;
+        const availW = Math.max(100, rect.width - pad);
+        const availH = Math.max(100, rect.height - pad);
+        const aspect = canvas.width / canvas.height;
+
+        let displayW = availW;
+        let displayH = displayW / aspect;
+        if (displayH > availH) {
+          displayH = availH;
+          displayW = displayH * aspect;
+        }
+        canvasWrapper.style.width = `${Math.floor(displayW)}px`;
+        canvasWrapper.style.height = `${Math.floor(displayH)}px`;
+      }
+
+      window.addEventListener('resize', fitCanvasToStage);
+
+      /* --------------------------------------------------------------------------
+         5. WEB AUDIO PIPELINE & TEST BEAT GENERATOR
+         -------------------------------------------------------------------------- */
+      function initAudioContext() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AC();
+
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = Number(config.fftSize);
+          analyser.smoothingTimeConstant = 0; // Handled via delta-time DSP
+          analyser.minDecibels = -80;
+          analyser.maxDecibels = -8;
+          floatBins = new Float32Array(analyser.frequencyBinCount);
+
+          speakerGain = audioCtx.createGain();
+          speakerGain.gain.value = Number(volumeSlider.value);
+
+          exportGain = audioCtx.createGain();
+          exportGain.gain.value = 1.0;
+
+          mediaStreamDest = audioCtx.createMediaStreamDestination();
+
+          analyser.connect(speakerGain);
+          speakerGain.connect(audioCtx.destination);
+
+          analyser.connect(exportGain);
+          exportGain.connect(mediaStreamDest);
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      }
+
+      function loadAudioFile(file) {
+        if (!file) return;
+        stopTestBeat();
+        initAudioContext();
+
+        if (audioObjectUrl) URL.revokeObjectURL(audioObjectUrl);
+
+        if (!audioEl) {
+          audioEl = new Audio();
+          audioEl.crossOrigin = 'anonymous';
+          audioEl.loop = loopBtn.classList.contains('active');
+
+          mediaElementSrc = audioCtx.createMediaElementSource(audioEl);
+          mediaElementSrc.connect(analyser);
+
+          audioEl.addEventListener('ended', () => {
+            updatePlayPauseUI(false);
+            if (isRecording && isFullTrackExport) stopRecording();
+          });
+          audioEl.addEventListener('play', () => updatePlayPauseUI(true));
+          audioEl.addEventListener('pause', () => updatePlayPauseUI(false));
+          audioEl.addEventListener('loadedmetadata', () => {
+            timeTotalEl.textContent = formatTime(audioEl.duration);
+          });
+        }
+
+        audioObjectUrl = URL.createObjectURL(file);
+        audioEl.src = audioObjectUrl;
+        audioEl.load();
+        currentFileName = file.name;
+        trackNameEl.textContent = file.name;
+        rollingPeakDb = -18.0; // Reset AGC tracker for new track
+
+        audioEl.play().catch(() => {});
+        showToast(`Loaded: ${file.name}`);
+      }
+
+      // Punchy Electronic Test Beat (Kick / Snare / Hat / Arp)
+      function startTestBeat() {
+        initAudioContext();
+        if (audioEl && !audioEl.paused) audioEl.pause();
+        isTestPlaying = true;
+        testAudioBtn.classList.add('active');
+        trackNameEl.textContent = 'Test Beat (128 BPM)';
+        updatePlayPauseUI(true);
+
+        const stepMs = (60 / 128 / 4) * 1000;
+        const bassSeq = [55, 55, 65.41, 55, 73.42, 55, 82.41, 65.41];
+        const arpSeq = [220, 329.63, 440, 523.25, 659.25, 880, 659.25, 440];
+
+        const tick = () => {
+          if (!isTestPlaying) return;
+          const now = audioCtx.currentTime;
+          const s16 = testStep % 16;
+
+          // Kick (0, 4, 8, 12)
+          if (s16 % 4 === 0) {
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(150, now);
+            osc.frequency.exponentialRampToValueAtTime(40, now + 0.1);
+            g.gain.setValueAtTime(0.7, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+            osc.connect(g); g.connect(analyser);
+            osc.start(now); osc.stop(now + 0.23);
+          }
+
+          // Snare (4, 12)
+          if (s16 === 4 || s16 === 12) {
+            const len = Math.floor(audioCtx.sampleRate * 0.12);
+            const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+            const data = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+            const src = audioCtx.createBufferSource();
+            src.buffer = buf;
+            const bp = audioCtx.createBiquadFilter();
+            bp.type = 'bandpass'; bp.frequency.value = 1800;
+            const g = audioCtx.createGain();
+            g.gain.setValueAtTime(0.32, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+            src.connect(bp); bp.connect(g); g.connect(analyser);
+            src.start(now);
+          }
+
+          // Hi-hat (off-beats)
+          if (s16 % 2 === 1) {
+            const len = Math.floor(audioCtx.sampleRate * 0.035);
+            const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+            const data = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+            const src = audioCtx.createBufferSource();
+            src.buffer = buf;
+            const hp = audioCtx.createBiquadFilter();
+            hp.type = 'highpass'; hp.frequency.value = 8000;
+            const g = audioCtx.createGain();
+            g.gain.setValueAtTime(0.11, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+            src.connect(hp); hp.connect(g); g.connect(analyser);
+            src.start(now);
+          }
+
+          // Bass & Arp
+          if (s16 % 2 === 0) {
+            const osc = audioCtx.createOscillator();
+            const lp = audioCtx.createBiquadFilter();
+            const g = audioCtx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.value = bassSeq[Math.floor(testStep / 2) % bassSeq.length];
+            lp.type = 'lowpass';
+            lp.frequency.setValueAtTime(700, now);
+            lp.frequency.exponentialRampToValueAtTime(160, now + 0.16);
+            g.gain.setValueAtTime(0.24, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+            osc.connect(lp); lp.connect(g); g.connect(analyser);
+            osc.start(now); osc.stop(now + 0.18);
+          } else {
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.value = arpSeq[testStep % arpSeq.length];
+            g.gain.setValueAtTime(0.12, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+            osc.connect(g); g.connect(analyser);
+            osc.start(now); osc.stop(now + 0.15);
+          }
+
+          testStep++;
+        };
+
+        tick();
+        testTimer = setInterval(tick, stepMs);
+      }
+
+      function stopTestBeat() {
+        if (!isTestPlaying) return;
+        isTestPlaying = false;
+        clearInterval(testTimer);
+        testTimer = null;
+        testAudioBtn.classList.remove('active');
+        if (!audioEl || audioEl.paused) updatePlayPauseUI(false);
+        trackNameEl.textContent = currentFileName || 'No audio loaded';
+      }
+
+      function togglePlayPause() {
+        if (isTestPlaying) { stopTestBeat(); return; }
+        if (!audioEl || !audioEl.src) { startTestBeat(); return; }
+        initAudioContext();
+        if (audioEl.paused) audioEl.play().catch(() => {});
+        else audioEl.pause();
+      }
+
+      function updatePlayPauseUI(playing) {
+        playIcon.style.display = playing ? 'none' : 'block';
+        pauseIcon.style.display = playing ? 'block' : 'none';
+      }
+
+      /* --------------------------------------------------------------------------
+         6. ANTI-CLIPPING FLOAT-DB DSP ENGINE
+         -------------------------------------------------------------------------- */
+      function processAudioDSP(dt) {
+        const count = Number(config.barCount);
+        const halfCount = config.hSymmetry === 'ltr' ? count : Math.ceil(count / 2);
+
+        if (!analyser) {
+          const decayFactor = 1 - Math.exp(-8 * dt);
+          for (let i = 0; i < count; i++) {
+            smoothedBars[i] *= (1 - decayFactor);
+            peakBars[i] *= (1 - decayFactor * 0.5);
+          }
+          bassEnergy *= 0.9;
+          return;
+        }
+
+        if (analyser.fftSize !== Number(config.fftSize)) {
+          analyser.fftSize = Number(config.fftSize);
+          floatBins = new Float32Array(analyser.frequencyBinCount);
+        }
+
+        analyser.getFloatFrequencyData(floatBins);
+
+        const sampleRate = audioCtx.sampleRate;
+        const binCount = analyser.frequencyBinCount;
+        const nyquist = sampleRate / 2;
+        const minF = Math.max(20, Number(config.minFreq));
+        const maxF = Math.min(nyquist, Math.max(minF + 200, Number(config.maxFreq)));
+        const tiltDbPerOct = Number(config.tiltDb);
+
+        let frameMaxDb = -100;
+
+        // 1. Logarithmic Frequency Binning + Linear Interpolation + Tilt EQ
+        for (let i = 0; i < halfCount; i++) {
+          const t0 = i / halfCount;
+          const t1 = (i + 1) / halfCount;
+          const f0 = minF * Math.pow(maxF / minF, t0);
+          const f1 = minF * Math.pow(maxF / minF, t1);
+          const fCenter = Math.sqrt(f0 * f1);
+
+          const idx0 = (f0 / nyquist) * binCount;
+          const idx1 = (f1 / nyquist) * binCount;
+
+          let dbVal = -100;
+          if (idx1 - idx0 < 1.0) {
+            const idx = Math.floor(idx0);
+            const frac = idx0 - idx;
+            const b0 = floatBins[Math.min(binCount - 1, idx)];
+            const b1 = floatBins[Math.min(binCount - 1, idx + 1)];
+            dbVal = (isFinite(b0) ? b0 : -100) * (1 - frac) + (isFinite(b1) ? b1 : -100) * frac;
+          } else {
+            const start = Math.floor(idx0);
+            const end = Math.min(binCount - 1, Math.ceil(idx1));
+            let peakDb = -120;
+            let linearSum = 0;
+            let n = 0;
+            for (let b = start; b <= end; b++) {
+              const v = floatBins[b];
+              if (isFinite(v)) {
+                if (v > peakDb) peakDb = v;
+                linearSum += Math.pow(10, v / 20);
+                n++;
+              }
+            }
+            const rmsDb = n > 0 ? 20 * Math.log10(Math.max(1e-6, linearSum / n)) : -100;
+            // Weighted Peak + RMS blend for crisp musical transients
+            dbVal = peakDb * 0.55 + rmsDb * 0.45;
+          }
+
+          // Tilt EQ (relative to 250 Hz reference)
+          const octaves = Math.log2(fCenter / 250);
+          dbVal += tiltDbPerOct * octaves;
+
+          rawBars[i] = dbVal;
+          if (dbVal > frameMaxDb) frameMaxDb = dbVal;
+        }
+
+        // 2. Dynamic Auto-Gain (AGC) Rolling Peak Tracker
+        if (config.agc) {
+          const clampedFramePeak = Math.max(-54, Math.min(6, frameMaxDb));
+          if (clampedFramePeak > rollingPeakDb) {
+            // Fast attack (~0.05s)
+            const a = 1 - Math.exp(-dt / 0.05);
+            rollingPeakDb += (clampedFramePeak - rollingPeakDb) * a;
+          } else {
+            // Slow release (~2.5s)
+            const r = 1 - Math.exp(-dt / 2.5);
+            rollingPeakDb += (clampedFramePeak - rollingPeakDb) * r;
+          }
+          rollingPeakDb = Math.max(-46, Math.min(4, rollingPeakDb));
+        }
+
+        // 3. Normalize dB -> [0, 1], Apply Gain, Contrast (Power Curve), Soft-Knee Limiter
+        const dynamicRangeDb = 52;
+        const ceilingDb = config.agc ? (rollingPeakDb + 3.5) : -12;
+        const floorDb = ceilingDb - dynamicRangeDb;
+        const gain = Number(config.gain);
+        const contrast = Number(config.contrast);
+
+        let bassSum = 0;
+        const bassBins = Math.max(2, Math.floor(halfCount * 0.14));
+
+        for (let i = 0; i < halfCount; i++) {
+          let norm = (rawBars[i] - floorDb) / (ceilingDb - floorDb);
+          norm = Math.max(0, norm) * gain;
+
+          // Power curve for punchy contrast
+          let shaped = Math.pow(norm, contrast);
+
+          // Soft-Knee Limiter above 0.85 (prevents flat-topped brick-wall bars)
+          if (shaped > 0.85) {
+            shaped = 0.85 + 0.15 * Math.tanh((shaped - 0.85) / 0.15);
+          }
+          rawBars[i] = Math.min(0.995, shaped);
+          if (i < bassBins) bassSum += rawBars[i];
+        }
+
+        bassEnergy = bassEnergy * 0.8 + (bassSum / bassBins) * 0.2;
+
+        // 4. Spatial Smoothing (3-tap [0.22, 0.56, 0.22] kernel)
+        const passes = Number(config.spatialSmooth);
+        for (let p = 0; p < passes; p++) {
+          for (let i = 0; i < halfCount; i++) {
+            const prev = rawBars[Math.max(0, i - 1)];
+            const curr = rawBars[i];
+            const next = rawBars[Math.min(halfCount - 1, i + 1)];
+            tempBars[i] = prev * 0.22 + curr * 0.56 + next * 0.22;
+          }
+          for (let i = 0; i < halfCount; i++) rawBars[i] = tempBars[i];
+        }
+
+        // 5. Delta-Time Independent Attack & Decay + Peak Hold
+        const attackRate = 6 + Number(config.attack) * 42;
+        const decayRate = 2 + Number(config.decay) * 18;
+        const attackAlpha = 1 - Math.exp(-attackRate * dt);
+        const decayAlpha = 1 - Math.exp(-decayRate * dt);
+        const peakFallDelta = Number(config.peakFall) * dt;
+
+        for (let i = 0; i < halfCount; i++) {
+          const target = rawBars[i];
+          if (target > smoothedBars[i]) {
+            smoothedBars[i] += (target - smoothedBars[i]) * attackAlpha;
+          } else {
+            smoothedBars[i] += (target - smoothedBars[i]) * decayAlpha;
+          }
+
+          if (smoothedBars[i] >= peakBars[i]) {
+            peakBars[i] = smoothedBars[i];
+          } else {
+            peakBars[i] = Math.max(smoothedBars[i], peakBars[i] - peakFallDelta);
+          }
+        }
+      }
+
+      /* --------------------------------------------------------------------------
+         7. CANVAS RENDERING ENGINE
+         -------------------------------------------------------------------------- */
+      function getDisplayValues() {
+        const count = Number(config.barCount);
+        const vals = new Float32Array(count);
+        const peaks = new Float32Array(count);
+
+        if (config.hSymmetry === 'ltr') {
+          for (let i = 0; i < count; i++) {
+            vals[i] = smoothedBars[i];
+            peaks[i] = peakBars[i];
+          }
+        } else {
+          const half = Math.ceil(count / 2);
+          for (let i = 0; i < count; i++) {
+            const dist = Math.abs(i - (count - 1) / 2);
+            const idx = config.hSymmetry === 'center-out'
+              ? Math.min(half - 1, Math.floor(dist))
+              : Math.min(half - 1, Math.max(0, half - 1 - Math.floor(dist)));
+            vals[i] = smoothedBars[idx];
+            peaks[i] = peakBars[idx];
+          }
+        }
+        return { vals, peaks, count };
+      }
+
+      function renderBackground(W, H) {
+        if (config.bgType === 'chroma-green') {
+          ctx.fillStyle = '#00FF00';
+          ctx.fillRect(0, 0, W, H);
+          return;
+        }
+        if (config.bgType === 'chroma-blue') {
+          ctx.fillStyle = '#0000FF';
+          ctx.fillRect(0, 0, W, H);
+          return;
+        }
+
+        ctx.fillStyle = config.bgColor;
+        ctx.fillRect(0, 0, W, H);
+
+        if (config.bgType === 'image' && bgImage) {
+          ctx.save();
+          const scale = config.bgPulse ? 1 + bassEnergy * 0.045 : 1;
+          const imgR = bgImage.width / bgImage.height;
+          const canR = W / H;
+          let dw, dh;
+          if (imgR > canR) { dh = H * scale; dw = dh * imgR; }
+          else { dw = W * scale; dh = dw / imgR; }
+          if (config.bgBlur > 0) ctx.filter = `blur(${config.bgBlur}px)`;
+          ctx.drawImage(bgImage, (W - dw) / 2, (H - dh) / 2, dw, dh);
+          ctx.restore();
+
+          if (config.bgDim > 0) {
+            ctx.fillStyle = `rgba(0,0,0,${config.bgDim})`;
+            ctx.fillRect(0, 0, W, H);
+          }
+        }
+      }
+
+      function getFillStyle(x0, y0, x1, y1) {
+        if (config.colorMode === 'solid') return config.color1;
+        const grad = config.colorMode === 'h-gradient'
+          ? ctx.createLinearGradient(x0, 0, x1, 0)
+          : ctx.createLinearGradient(0, y0, 0, y1);
+        grad.addColorStop(0, config.color1);
+        grad.addColorStop(0.5, config.color2);
+        grad.addColorStop(1, config.color3);
+        return grad;
+      }
+
+      function drawRoundedRect(x, y, w, h, r) {
+        if (w <= 0 || h <= 0) return;
+        const rad = Math.min(r, w / 2, h / 2);
+        if (rad <= 0.5) { ctx.fillRect(x, y, w, h); return; }
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.lineTo(x + w - rad, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+        ctx.lineTo(x + w, y + h - rad);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        ctx.lineTo(x + rad, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+        ctx.lineTo(x, y + rad);
+        ctx.quadraticCurveTo(x, y, x + rad, y);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      function renderFrame(dt) {
+        const W = canvas.width;
+        const H = canvas.height;
+        const scale = W / 1920;
+
+        renderBackground(W, H);
+        processAudioDSP(dt);
+
+        const { vals, peaks, count } = getDisplayValues();
+
+        ctx.save();
+        const offsetY = (Number(config.posY) / 100) * H;
+        ctx.translate(W / 2, H / 2 + offsetY);
+
+        if (config.glowBlur > 0 && config.glowAlpha > 0) {
+          ctx.shadowColor = config.color1;
+          ctx.shadowBlur = Number(config.glowBlur) * scale * (0.5 + Number(config.glowAlpha));
+        }
+
+        const totalW = (Number(config.widthPct) / 100) * W;
+        const maxH = (Number(config.heightPct) / 100) * H;
+        const startX = -totalW / 2;
+        const step = totalW / count;
+        const barW = Math.max(1.5, step * Number(config.barWidthRatio));
+        const r = Number(config.cornerRadius) * scale;
+
+        if (config.mode === 'radial') {
+          const minDim = Math.min(W, H);
+          const innerR = (Number(config.radialRadius) / 100) * minDim;
+          const maxBarH = (Number(config.heightPct) / 100) * (minDim * 0.36);
+          const angleStep = (Math.PI * 2) / count;
+          const radBarW = Math.max(1.5, ((2 * Math.PI * innerR) / count) * Number(config.barWidthRatio));
+
+          ctx.fillStyle = getFillStyle(-innerR - maxBarH, -innerR - maxBarH, innerR + maxBarH, innerR + maxBarH);
+          for (let i = 0; i < count; i++) {
+            ctx.save();
+            ctx.rotate(i * angleStep);
+            const h = Math.max(2 * scale, vals[i] * maxBarH);
+            drawRoundedRect(-radBarW / 2, -innerR - h, radBarW, h, r);
+            if (config.peakCaps && peaks[i] > 0.02) {
+              ctx.fillRect(-radBarW / 2, -innerR - peaks[i] * maxBarH - 5 * scale, radBarW, 2.5 * scale);
+            }
+            ctx.restore();
+          }
+        } else if (config.mode === 'curve') {
+          const baseY = maxH * 0.42;
+          const fillStyle = getFillStyle(startX, -maxH * 0.5, startX + totalW, baseY);
+          ctx.strokeStyle = fillStyle;
+          ctx.fillStyle = fillStyle;
+
+          const pts = [];
+          for (let i = 0; i < count; i++) {
+            pts.push({
+              x: startX + (i / (count - 1)) * totalW,
+              y: baseY - vals[i] * maxH * 0.85
+            });
+          }
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 0; i < pts.length - 1; i++) {
+            const mx = (pts[i].x + pts[i + 1].x) / 2;
+            const my = (pts[i].y + pts[i + 1].y) / 2;
+            ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+          }
+          ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+          ctx.lineWidth = Math.max(2, 3.2 * scale);
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          ctx.save();
+          ctx.lineTo(pts[pts.length - 1].x, baseY);
+          ctx.lineTo(pts[0].x, baseY);
+          ctx.closePath();
+          ctx.globalAlpha = 0.16;
+          ctx.fill();
+          ctx.restore();
+        } else if (config.mode === 'led') {
+          const baseY = maxH * 0.45;
+          const blockH = Math.max(3, Number(config.ledBlockH) * scale);
+          const gap = Math.max(2, blockH * 0.45);
+          const unit = blockH + gap;
+          ctx.fillStyle = getFillStyle(startX, -maxH * 0.45, startX + totalW, baseY);
+
+          for (let i = 0; i < count; i++) {
+            const x = startX + i * step + (step - barW) / 2;
+            const blocks = Math.floor((vals[i] * maxH * 0.9) / unit);
+            const peakB = Math.floor((peaks[i] * maxH * 0.9) / unit);
+            for (let b = 0; b < blocks; b++) {
+              drawRoundedRect(x, baseY - (b + 1) * unit + gap, barW, blockH, r);
+            }
+            if (config.peakCaps && peakB > blocks && peakB > 0) {
+              drawRoundedRect(x, baseY - (peakB + 1) * unit + gap, barW, blockH, r);
+            }
+          }
+        } else {
+          // Bars & Mirror Bars
+          const isMirror = config.mode === 'mirror-bars';
+          const baseY = maxH * 0.45;
+          ctx.fillStyle = getFillStyle(startX, -maxH * 0.5, startX + totalW, maxH * 0.5);
+
+          for (let i = 0; i < count; i++) {
+            const x = startX + i * step + (step - barW) / 2;
+            const h = Math.max(3 * scale, vals[i] * maxH);
+            const ph = peaks[i] * maxH;
+
+            if (isMirror) {
+              drawRoundedRect(x, -h / 2, barW, h, r);
+              if (config.peakCaps && ph > 4 * scale) {
+                const capH = Math.max(2, 3 * scale);
+                ctx.fillRect(x, -ph / 2 - capH - 3 * scale, barW, capH);
+                ctx.fillRect(x, ph / 2 + 3 * scale, barW, capH);
+              }
+            } else {
+              drawRoundedRect(x, baseY - h, barW, h, r);
+              if (config.peakCaps && ph > 4 * scale) {
+                ctx.fillRect(x, baseY - ph - 5 * scale, barW, Math.max(2, 3 * scale));
+              }
+            }
+          }
+        }
+
+        ctx.restore();
+      }
+
+      /* --------------------------------------------------------------------------
+         8. 60 FPS FRAME-PACED ANIMATION LOOP
+         -------------------------------------------------------------------------- */
+      function animationLoop(now) {
+        requestAnimationFrame(animationLoop);
+
+        const rawDt = Math.min(100, now - lastRafTime);
+        lastRafTime = now;
+
+        if (fpsLock60) {
+          const targetInterval = 1000 / 60;
+          frameAccumulator += rawDt;
+          if (frameAccumulator < targetInterval - 1.5) return;
+          const dtSec = Math.min(0.05, frameAccumulator / 1000);
+          frameAccumulator = frameAccumulator % targetInterval;
+          renderFrame(dtSec);
+        } else {
+          renderFrame(Math.min(0.05, rawDt / 1000));
+        }
+
+        // Update Transport Scrub
+        if (audioEl && audioEl.duration && !scrubContainer.classList.contains('dragging')) {
+          const pct = (audioEl.currentTime / audioEl.duration) * 100;
+          scrubFill.style.width = `${pct}%`;
+          scrubThumb.style.left = `${pct}%`;
+          timeCurrentEl.textContent = formatTime(audioEl.currentTime);
+        }
+
+        // Update Recording Progress
+        if (isRecording) {
+          const elapsed = (performance.now() - recordStartTime) / 1000;
+          recIndicatorText.textContent = `REC ${formatTime(elapsed)}`;
+          if (isFullTrackExport && audioEl && audioEl.duration) {
+            const pct = Math.min(100, (audioEl.currentTime / audioEl.duration) * 100);
+            exportProgressFill.style.width = `${pct}%`;
+            exportTimeLabel.textContent = `${formatTime(audioEl.currentTime)} / ${formatTime(audioEl.duration)}`;
+          } else {
+            exportTimeLabel.textContent = formatTime(elapsed);
+          }
+        }
+
+        // Live FPS Counter
+        renderedFrames++;
+        if (now - fpsSampleStart >= 500) {
+          const fps = Math.round((renderedFrames * 1000) / (now - fpsSampleStart));
+          fpsBadge.textContent = `${fps} FPS`;
+          renderedFrames = 0;
+          fpsSampleStart = now;
+        }
+      }
+
+      /* --------------------------------------------------------------------------
+         9. 60FPS VIDEO EXPORTER + PURE-JS EBML WEBM METADATA PATCHER
+         -------------------------------------------------------------------------- */
+      function getSupportedMimeType() {
+        const types = [
+          'video/webm;codecs=vp9,opus',
+          'video/webm;codecs=vp8,opus',
+          'video/webm',
+          'video/mp4'
+        ];
+        for (const t of types) {
+          if (window.MediaRecorder && MediaRecorder.isTypeSupported(t)) return t;
+        }
+        return '';
+      }
+
+      /**
+       * Pure-JS EBML WebM Metadata Patcher (Zero External Dependencies)
+       * Injects missing Segment > Info > Duration (float64) and appends a valid
+       * Matroska Cues seek index so exported WebM files display duration and seek cleanly.
+       */
+      async function fixWebmMetadata(blob, fallbackDurationMs) {
+        try {
+          const buf = new Uint8Array(await blob.arrayBuffer());
+          const len = buf.length;
+          if (len < 16) return blob;
+
+          // Read 1-4 byte EBML Element ID (keeps marker bits)
+          const readElementId = (data, pos) => {
+            if (pos >= data.length) return null;
+            const first = data[pos];
+            if (first === 0) return null;
+            let width = 1;
+            let mask = 0x80;
+            while ((first & mask) === 0 && width < 4) {
+              mask >>= 1;
+              width++;
+            }
+            if (pos + width > data.length) return null;
+            let id = 0;
+            for (let i = 0; i < width; i++) {
+              id = (id * 256) + data[pos + i];
+            }
+            return { id, length: width, bytes: data.subarray(pos, pos + width) };
+          };
+
+          // Read 1-8 byte EBML VINT Data Size using BigInt (prevents 32-bit bitwise overflow)
+          const readVintSize = (data, pos) => {
+            if (pos >= data.length) return null;
+            const first = data[pos];
+            if (first === 0) return null;
+            let width = 1;
+            let mask = 0x80;
+            while ((first & mask) === 0 && width < 8) {
+              mask >>= 1;
+              width++;
+            }
+            if (pos + width > data.length) return null;
+
+            const firstVal = BigInt(first & (mask - 1));
+            let val = firstVal;
+            for (let i = 1; i < width; i++) {
+              val = (val << 8n) | BigInt(data[pos + i]);
+            }
+            // Unknown size sentinel: all data bits are 1
+            const allOnes = (1n << BigInt(width * 7)) - 1n;
+            if (val === allOnes) {
+              return { value: -1, length: width };
+            }
+            return { value: Number(val), length: width };
+          };
+
+          // Encode non-negative integer into minimal valid EBML VINT size
+          const encodeVintSize = (size) => {
+            const big = BigInt(Math.max(0, Math.floor(size)));
+            let width = 1;
+            while (width <= 8) {
+              const maxVal = (1n << BigInt(width * 7)) - 2n; // exclude all-1s unknown sentinel
+              if (big <= maxVal) break;
+              width++;
+            }
+            const out = new Uint8Array(width);
+            let tmp = big;
+            for (let i = width - 1; i >= 0; i--) {
+              out[i] = Number(tmp & 0xFFn);
+              tmp >>= 8n;
+            }
+            out[0] |= (1 << (8 - width));
+            return out;
+          };
+
+          // Encode non-negative integer as minimal big-endian unsigned bytes (min 1 byte)
+          const encodeUint = (val) => {
+            let big = BigInt(Math.max(0, Math.floor(val)));
+            if (big === 0n) return new Uint8Array([0]);
+            const bytes = [];
+            while (big > 0n) {
+              bytes.unshift(Number(big & 0xFFn));
+              big >>= 8n;
+            }
+            return new Uint8Array(bytes);
+          };
+
+          // Decode big-endian unsigned integer from slice
+          const decodeUint = (data, start, size) => {
+            let val = 0n;
+            for (let i = 0; i < size; i++) {
+              val = (val << 8n) | BigInt(data[start + i]);
+            }
+            return Number(val);
+          };
+
+          // Concatenate multiple Uint8Arrays
+          const concatBytes = (arrays) => {
+            let total = 0;
+            for (const a of arrays) total += a.length;
+            const out = new Uint8Array(total);
+            let offset = 0;
+            for (const a of arrays) {
+              out.set(a, offset);
+              offset += a.length;
+            }
+            return out;
+          };
+
+          // Build EBML Element: ID + VINT size + payload
+          const makeElement = (idBytes, payload) => {
+            const idArr = idBytes instanceof Uint8Array ? idBytes : new Uint8Array(idBytes);
+            const sizeArr = encodeVintSize(payload.length);
+            return concatBytes([idArr, sizeArr, payload]);
+          };
+
+          // 1. Locate top-level Segment (0x18538067)
+          let pos = 0;
+          let segmentEl = null;
+          while (pos < len) {
+            const elId = readElementId(buf, pos);
+            if (!elId) break;
+            const elSize = readVintSize(buf, pos + elId.length);
+            if (!elSize) break;
+            const dataStart = pos + elId.length + elSize.length;
+            const dataEnd = elSize.value === -1 ? len : Math.min(len, dataStart + elSize.value);
+
+            if (elId.id === 0x18538067) {
+              segmentEl = {
+                start: pos,
+                idLen: elId.length,
+                sizeLen: elSize.length,
+                sizeVal: elSize.value,
+                dataStart,
+                dataEnd
+              };
+              break;
+            }
+            if (elSize.value === -1) break;
+            pos = dataEnd;
+          }
+
+          if (!segmentEl) return blob;
+
+          // 2. Scan direct children of Segment for Info, Tracks, and Clusters
+          let infoEl = null;
+          let videoTrackNum = 1;
+          const clusters = [];
+
+          let cur = segmentEl.dataStart;
+          while (cur < segmentEl.dataEnd) {
+            const elId = readElementId(buf, cur);
+            if (!elId) break;
+            const elSize = readVintSize(buf, cur + elId.length);
+            if (!elSize) break;
+            const cDataStart = cur + elId.length + elSize.length;
+            const cDataEnd = elSize.value === -1
+              ? segmentEl.dataEnd
+              : Math.min(segmentEl.dataEnd, cDataStart + elSize.value);
+
+            if (elId.id === 0x1549A966 && !infoEl) {
+              // Info element
+              infoEl = { start: cur, end: cDataEnd, dataStart: cDataStart, dataEnd: cDataEnd };
+            } else if (elId.id === 0x1654AE6B) {
+              // Tracks element: optionally detect video track number (TrackType == 1)
+              let tPos = cDataStart;
+              while (tPos < cDataEnd) {
+                const tId = readElementId(buf, tPos);
+                if (!tId) break;
+                const tSize = readVintSize(buf, tPos + tId.length);
+                if (!tSize || tSize.value === -1) break;
+                const tStart = tPos + tId.length + tSize.length;
+                const tEnd = Math.min(cDataEnd, tStart + tSize.value);
+                if (tId.id === 0xAE) { // TrackEntry
+                  let ePos = tStart;
+                  let num = null;
+                  let type = null;
+                  while (ePos < tEnd) {
+                    const eId = readElementId(buf, ePos);
+                    if (!eId) break;
+                    const eSize = readVintSize(buf, ePos + eId.length);
+                    if (!eSize || eSize.value === -1) break;
+                    const eStart = ePos + eId.length + eSize.length;
+                    const eEnd = Math.min(tEnd, eStart + eSize.value);
+                    if (eId.id === 0xD7) num = decodeUint(buf, eStart, eSize.value); // TrackNumber
+                    if (eId.id === 0x83) type = decodeUint(buf, eStart, eSize.value); // TrackType
+                    ePos = eEnd;
+                  }
+                  if (type === 1 && num !== null) videoTrackNum = num;
+                }
+                tPos = tEnd;
+              }
+            } else if (elId.id === 0x1F43B675) {
+              // Cluster element: read its Timecode (0xE7)
+              let clPos = cDataStart;
+              let clusterTimecode = 0;
+              while (clPos < cDataEnd) {
+                const clId = readElementId(buf, clPos);
+                if (!clId) break;
+                const clSize = readVintSize(buf, clPos + clId.length);
+                if (!clSize || clSize.value === -1) break;
+                const clStart = clPos + clId.length + clSize.length;
+                if (clId.id === 0xE7) {
+                  clusterTimecode = decodeUint(buf, clStart, clSize.value);
+                  break;
+                }
+                clPos = clStart + clSize.value;
+              }
+              clusters.push({
+                origOffset: cur,
+                timecode: clusterTimecode
+              });
+            }
+
+            if (elSize.value === -1) break;
+            cur = cDataEnd;
+          }
+
+          if (!infoEl) return blob;
+
+          // 3. Parse Info children (read TimecodeScale, strip any existing Duration)
+          let timecodeScale = 1000000; // default 1ms in nanoseconds
+          const keptInfoChildren = [];
+          let iPos = infoEl.dataStart;
+          while (iPos < infoEl.dataEnd) {
+            const cId = readElementId(buf, iPos);
+            if (!cId) break;
+            const cSize = readVintSize(buf, iPos + cId.length);
+            if (!cSize || cSize.value === -1) break;
+            const cStart = iPos + cId.length + cSize.length;
+            const cEnd = Math.min(infoEl.dataEnd, cStart + cSize.value);
+
+            if (cId.id === 0x2AD7B1) {
+              timecodeScale = decodeUint(buf, cStart, cSize.value) || 1000000;
+            }
+            if (cId.id !== 0x4489) {
+              keptInfoChildren.push(buf.subarray(iPos, cEnd));
+            }
+            iPos = cEnd;
+          }
+
+          // 4. Compute exact duration in ticks & build 11-byte Float64 Duration element
+          const lastClusterTimecode = clusters.length > 0 ? clusters[clusters.length - 1].timecode : 0;
+          const lastClusterMs = lastClusterTimecode * (timecodeScale / 1000000);
+          const actualDurationMs = Math.max(fallbackDurationMs || 0, lastClusterMs + 33);
+          const durationTicks = actualDurationMs * (1000000 / timecodeScale);
+
+          const durPayload = new Uint8Array(8);
+          new DataView(durPayload.buffer).setFloat64(0, durationTicks, false);
+          const durationEl = concatBytes([new Uint8Array([0x44, 0x89, 0x88]), durPayload]);
+
+          const newInfoPayload = concatBytes([...keptInfoChildren, durationEl]);
+          const newInfoEl = makeElement([0x15, 0x49, 0xA9, 0x66], newInfoPayload);
+
+          const infoDelta = newInfoEl.length - (infoEl.end - infoEl.start);
+
+          // 5. Build Matroska Cues (0x1C53BB6B) seek index
+          const cuePoints = [];
+          for (const cl of clusters) {
+            const shiftedOffset = cl.origOffset > infoEl.start ? cl.origOffset + infoDelta : cl.origOffset;
+            const relPos = shiftedOffset - segmentEl.dataStart;
+            if (relPos < 0) continue;
+
+            const cueTimeEl = makeElement([0xB3], encodeUint(cl.timecode));
+            const cueTrackEl = makeElement([0xF7], encodeUint(videoTrackNum));
+            const cueClusterPosEl = makeElement([0xF1], encodeUint(relPos));
+            const cueTrackPositionsEl = makeElement([0xB7], concatBytes([cueTrackEl, cueClusterPosEl]));
+            const cuePointEl = makeElement([0xBB], concatBytes([cueTimeEl, cueTrackPositionsEl]));
+            cuePoints.push(cuePointEl);
+          }
+          const cuesEl = cuePoints.length > 0
+            ? makeElement([0x1C, 0x53, 0xBB, 0x6B], concatBytes(cuePoints))
+            : new Uint8Array(0);
+
+          // 6. Reassemble WebM buffer cleanly
+          const beforeSegSize = buf.subarray(0, segmentEl.start + segmentEl.idLen);
+          const segBodyBeforeInfo = buf.subarray(segmentEl.dataStart, infoEl.start);
+          const segBodyAfterInfo = buf.subarray(infoEl.end, segmentEl.dataEnd);
+          const afterSegment = buf.subarray(segmentEl.dataEnd);
+
+          let segSizeBytes;
+          if (segmentEl.sizeVal === -1) {
+            // Keep original unknown size bytes
+            segSizeBytes = buf.subarray(segmentEl.start + segmentEl.idLen, segmentEl.dataStart);
+          } else {
+            const newSegDataLen = segBodyBeforeInfo.length + newInfoEl.length + segBodyAfterInfo.length + cuesEl.length;
+            segSizeBytes = encodeVintSize(newSegDataLen);
+          }
+
+          const patched = concatBytes([
+            beforeSegSize,
+            segSizeBytes,
+            segBodyBeforeInfo,
+            newInfoEl,
+            segBodyAfterInfo,
+            cuesEl,
+            afterSegment
+          ]);
+
+          return new Blob([patched], { type: blob.type || 'video/webm' });
+        } catch (err) {
+          console.warn('WebM metadata patch failed, falling back to original blob:', err);
+          return blob;
+        }
+      }
+
+      function triggerBlobDownload(url, filename) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+      }
+
+      function startRecording(fullTrack = false) {
+        if (isRecording) return;
+        initAudioContext();
+
+        if (fullTrack) {
+          if (!audioEl || !audioEl.src) {
+            showToast('Load an audio file first to render the full track.');
+            return;
+          }
+          stopTestBeat();
+          audioEl.loop = false;
+          loopBtn.classList.remove('active');
+          audioEl.currentTime = 0;
+        }
+
+        const fps = Number(config.exportFps);
+        const bitrate = Number(config.bitrate);
+        const mimeType = getSupportedMimeType();
+
+        try {
+          if (config.muteDuringRender && speakerGain) {
+            speakerGain.gain.value = 0;
+          }
+
+          const videoStream = canvas.captureStream(fps);
+          const combined = new MediaStream([
+            ...videoStream.getVideoTracks(),
+            ...mediaStreamDest.stream.getAudioTracks()
+          ]);
+
+          const opts = { videoBitsPerSecond: bitrate };
+          if (mimeType) opts.mimeType = mimeType;
+
+          mediaRecorder = new MediaRecorder(combined, opts);
+          recordedChunks = [];
+
+          mediaRecorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+          };
+
+          mediaRecorder.onstop = async () => {
+            if (speakerGain) speakerGain.gain.value = Number(volumeSlider.value);
+
+            const wallElapsedMs = Math.max(0, performance.now() - recordStartTime);
+            const audioElapsedMs = (audioEl && isFinite(audioEl.currentTime))
+              ? Math.max(0, (audioEl.currentTime - recordAudioStartTime) * 1000)
+              : 0;
+            const fallbackDurationMs = isFullTrackExport && audioEl && isFinite(audioEl.duration)
+              ? Math.max(wallElapsedMs, audioEl.duration * 1000)
+              : Math.max(wallElapsedMs, audioElapsedMs);
+
+            const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+            const rawBlob = new Blob(recordedChunks, { type: mimeType || 'video/webm' });
+
+            let finalBlob = rawBlob;
+            if (ext === 'webm') {
+              exportProgressWrap.classList.add('visible');
+              exportStatusLabel.textContent = 'Fixing video metadata (duration & seek index)...';
+              exportProgressFill.style.width = '100%';
+              finalBlob = await fixWebmMetadata(rawBlob, fallbackDurationMs);
+            }
+
+            exportProgressWrap.classList.remove('visible');
+            exportProgressFill.style.width = '0%';
+
+            if (lastExportUrl) URL.revokeObjectURL(lastExportUrl);
+            lastExportUrl = URL.createObjectURL(finalBlob);
+            const base = currentFileName ? currentFileName.replace(/\.[^/.]+$/, '') : 'spectrum-v2';
+            lastExportFileName = `${base}_${config.resolution}_${fps}fps.${ext}`;
+
+            // Trigger automatic download
+            triggerBlobDownload(lastExportUrl, lastExportFileName);
+
+            // Populate Last Export verification card
+            lastExportCard.classList.add('visible');
+            lastExportSize.textContent = `${(finalBlob.size / (1024 * 1024)).toFixed(2)} MB`;
+            lastExportDuration.textContent = 'Verifying...';
+            lastExportVideo.src = lastExportUrl;
+            lastExportVideo.load();
+
+            showToast(`Saved ${fps}fps video (.${ext}) with metadata`);
+          };
+
+          mediaRecorder.start(250);
+          isRecording = true;
+          isFullTrackExport = fullTrack;
+          recordStartTime = performance.now();
+          recordAudioStartTime = (audioEl && isFinite(audioEl.currentTime)) ? audioEl.currentTime : 0;
+
+          recIndicator.classList.add('visible');
+          exportProgressWrap.classList.add('visible');
+          renderFullBtn.disabled = true;
+          manualRecBtn.textContent = 'Stop Manual Recording';
+          manualRecBtn.classList.add('btn-danger');
+          exportStatusLabel.textContent = fullTrack ? 'Rendering Full Track...' : 'Recording Segment...';
+
+          if (fullTrack) {
+            audioEl.play().catch(() => {});
+          } else if ((!audioEl || audioEl.paused) && !isTestPlaying) {
+            togglePlayPause();
+          }
+        } catch (err) {
+          console.error(err);
+          showToast('Recording failed on this browser.');
+        }
+      }
+
+      function stopRecording() {
+        if (!isRecording || !mediaRecorder) return;
+        isRecording = false;
+        isFullTrackExport = false;
+        if (mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+        recIndicator.classList.remove('visible');
+        renderFullBtn.disabled = false;
+        manualRecBtn.textContent = 'Start Manual Recording';
+        manualRecBtn.classList.remove('btn-danger');
+      }
+
+      /* --------------------------------------------------------------------------
+         10. UI SYNC & EVENT LISTENERS
+         -------------------------------------------------------------------------- */
+      function syncUIFromConfig() {
+        Object.keys(config).forEach((k) => {
+          const el = document.getElementById(`cfg-${k}`);
+          if (!el) return;
+          if (el.type === 'checkbox') el.checked = Boolean(config[k]);
+          else el.value = config[k];
+        });
+
+        document.querySelectorAll('.segmented').forEach((seg) => {
+          const key = seg.dataset.bind;
+          seg.querySelectorAll('.seg-btn').forEach((btn) => {
+            btn.classList.toggle('active', String(btn.dataset.val) === String(config[key]));
+          });
+        });
+
+        updateLabelsAndVisibility();
+        updateCanvasResolution();
+      }
+
+      function updateLabelsAndVisibility() {
+        document.getElementById('val-barCount').textContent = config.barCount;
+        document.getElementById('val-barWidthRatio').textContent = Number(config.barWidthRatio).toFixed(2);
+        document.getElementById('val-cornerRadius').textContent = `${config.cornerRadius}px`;
+        document.getElementById('val-widthPct').textContent = `${config.widthPct}%`;
+        document.getElementById('val-heightPct').textContent = `${config.heightPct}%`;
+        document.getElementById('val-posY').textContent = `${config.posY}%`;
+        document.getElementById('val-peakFall').textContent = Number(config.peakFall).toFixed(2);
+        document.getElementById('val-radialRadius').textContent = `${config.radialRadius}%`;
+        document.getElementById('val-ledBlockH').textContent = `${config.ledBlockH}px`;
+
+        document.getElementById('val-gain').textContent = `${Number(config.gain).toFixed(2)}x`;
+        document.getElementById('val-contrast').textContent = Number(config.contrast).toFixed(2);
+        document.getElementById('val-attack').textContent = Number(config.attack).toFixed(2);
+        document.getElementById('val-decay').textContent = Number(config.decay).toFixed(2);
+        document.getElementById('val-spatialSmooth').textContent = config.spatialSmooth;
+        const t = Number(config.tiltDb);
+        document.getElementById('val-tiltDb').textContent = `${t >= 0 ? '+' : ''}${t.toFixed(1)} dB`;
+        document.getElementById('val-minFreq').textContent = `${config.minFreq} Hz`;
+        document.getElementById('val-maxFreq').textContent = `${config.maxFreq} Hz`;
+
+        document.getElementById('val-glowBlur').textContent = `${config.glowBlur}px`;
+        document.getElementById('val-glowAlpha').textContent = Number(config.glowAlpha).toFixed(2);
+        document.getElementById('val-bgColor').textContent = String(config.bgColor).toUpperCase();
+        document.getElementById('val-bgBlur').textContent = `${config.bgBlur}px`;
+        document.getElementById('val-bgDim').textContent = Number(config.bgDim).toFixed(2);
+
+        document.getElementById('opt-radialRadius').style.display = config.mode === 'radial' ? 'flex' : 'none';
+        document.getElementById('opt-ledBlockH').style.display = config.mode === 'led' ? 'flex' : 'none';
+        document.getElementById('chip-color2').style.opacity = config.colorMode === 'solid' ? '0.35' : '1';
+        document.getElementById('chip-color3').style.opacity = config.colorMode === 'solid' ? '0.35' : '1';
+        document.getElementById('bgSolidRow').style.display = config.bgType === 'solid' ? 'flex' : 'none';
+        document.getElementById('bgImageControls').style.display = config.bgType === 'image' ? 'flex' : 'none';
+      }
+
+      // Bind inputs
+      Object.keys(DEFAULT_CONFIG).forEach((k) => {
+        const el = document.getElementById(`cfg-${k}`);
+        if (!el) return;
+        const evt = (el.tagName === 'SELECT' || el.type === 'checkbox') ? 'change' : 'input';
+        el.addEventListener(evt, () => {
+          if (el.type === 'checkbox') config[k] = el.checked;
+          else if (el.type === 'range' || k === 'fftSize' || k === 'bitrate') config[k] = Number(el.value);
+          else config[k] = el.value;
+          updateLabelsAndVisibility();
+          if (k === 'resolution') updateCanvasResolution();
+        });
+      });
+
+      // Segmented controls
+      document.querySelectorAll('.segmented').forEach((seg) => {
+        const key = seg.dataset.bind;
+        seg.querySelectorAll('.seg-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            config[key] = isNaN(btn.dataset.val) ? btn.dataset.val : Number(btn.dataset.val);
+            seg.querySelectorAll('.seg-btn').forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+          });
+        });
+      });
+
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+          document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
+          btn.classList.add('active');
+          document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+        });
+      });
+
+      // Top bar actions
+      uploadAudioBtn.addEventListener('click', () => audioFileInput.click());
+      audioFileInput.addEventListener('change', (e) => {
+        if (e.target.files[0]) loadAudioFile(e.target.files[0]);
+        e.target.value = '';
+      });
+
+      testAudioBtn.addEventListener('click', () => {
+        if (isTestPlaying) stopTestBeat();
+        else startTestBeat();
+      });
+
+      presetSelect.addEventListener('change', () => {
+        const p = PRESETS[presetSelect.value];
+        if (p) {
+          config = { ...config, ...p };
+          syncUIFromConfig();
+          showToast(`Preset: ${presetSelect.options[presetSelect.selectedIndex].text.replace('Preset: ', '')}`);
+        }
+      });
+
+      hideUiBtn.addEventListener('click', () => {
+        document.body.classList.add('ui-hidden');
+        fitCanvasToStage();
+      });
+      exitCleanBtn.addEventListener('click', () => {
+        document.body.classList.remove('ui-hidden');
+        fitCanvasToStage();
+      });
+
+      toggleInspectorBtn.addEventListener('click', () => {
+        const isCollapsed = inspector.classList.toggle('collapsed');
+        toggleInspectorBtn.classList.toggle('active', !isCollapsed);
+        fitCanvasToStage();
+      });
+
+      // FPS Lock toggle
+      fpsLockBtn.addEventListener('click', () => {
+        fpsLock60 = !fpsLock60;
+        fpsLockBtn.classList.toggle('locked', fpsLock60);
+        showToast(fpsLock60 ? '60 FPS Lock: ON' : '60 FPS Lock: OFF (Native Hz)');
+      });
+
+      // BG Image Upload
+      document.getElementById('uploadBgBtn').addEventListener('click', () => bgImageInput.click());
+      bgImageInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const img = new Image();
+        img.onload = () => { bgImage = img; showToast('Background image loaded'); };
+        img.src = URL.createObjectURL(file);
+        e.target.value = '';
+      });
+
+      // JSON Save / Load
+      document.getElementById('saveJsonBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'spectrum-studio-v2.json'; a.click();
+        URL.revokeObjectURL(url);
+        showToast('Preset JSON saved');
+      });
+      document.getElementById('loadJsonBtn').addEventListener('click', () => jsonFileInput.click());
+      jsonFileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            config = { ...DEFAULT_CONFIG, ...JSON.parse(reader.result) };
+            syncUIFromConfig();
+            showToast('Preset JSON loaded');
+          } catch { showToast('Invalid JSON file'); }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      // Transport
+      playPauseBtn.addEventListener('click', togglePlayPause);
+      loopBtn.addEventListener('click', () => {
+        loopBtn.classList.toggle('active');
+        if (audioEl) audioEl.loop = loopBtn.classList.contains('active');
+      });
+      volumeSlider.addEventListener('input', () => {
+        if (speakerGain && !(isRecording && config.muteDuringRender)) {
+          speakerGain.gain.value = Number(volumeSlider.value);
+        }
+      });
+
+      // Scrub Bar
+      const seekAt = (clientX) => {
+        if (!audioEl || !audioEl.duration) return;
+        const rect = scrubContainer.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        audioEl.currentTime = ratio * audioEl.duration;
+        scrubFill.style.width = `${ratio * 100}%`;
+        scrubThumb.style.left = `${ratio * 100}%`;
+        timeCurrentEl.textContent = formatTime(audioEl.currentTime);
+      };
+      scrubContainer.addEventListener('mousedown', (e) => { scrubContainer.classList.add('dragging'); seekAt(e.clientX); });
+      window.addEventListener('mousemove', (e) => { if (scrubContainer.classList.contains('dragging')) seekAt(e.clientX); });
+      window.addEventListener('mouseup', () => scrubContainer.classList.remove('dragging'));
+      scrubContainer.addEventListener('touchstart', (e) => { scrubContainer.classList.add('dragging'); seekAt(e.touches[0].clientX); }, { passive: true });
+      window.addEventListener('touchmove', (e) => { if (scrubContainer.classList.contains('dragging')) seekAt(e.touches[0].clientX); }, { passive: true });
+      window.addEventListener('touchend', () => scrubContainer.classList.remove('dragging'));
+
+      // Export
+      renderFullBtn.addEventListener('click', () => startRecording(true));
+      manualRecBtn.addEventListener('click', () => isRecording ? stopRecording() : startRecording(false));
+      cancelExportBtn.addEventListener('click', stopRecording);
+      redownloadExportBtn.addEventListener('click', () => {
+        if (lastExportUrl && lastExportFileName) {
+          triggerBlobDownload(lastExportUrl, lastExportFileName);
+        }
+      });
+      lastExportVideo.addEventListener('loadedmetadata', () => {
+        if (isFinite(lastExportVideo.duration) && lastExportVideo.duration > 0) {
+          lastExportDuration.textContent = formatTime(lastExportVideo.duration);
+        } else {
+          lastExportDuration.textContent = 'Unknown';
+        }
+      });
+
+      // Drag & Drop
+      let dragDepth = 0;
+      window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; dropOverlay.classList.add('active'); });
+      window.addEventListener('dragover', (e) => e.preventDefault());
+      window.addEventListener('dragleave', () => { dragDepth--; if (dragDepth <= 0) { dragDepth = 0; dropOverlay.classList.remove('active'); } });
+      window.addEventListener('drop', (e) => {
+        e.preventDefault(); dragDepth = 0; dropOverlay.classList.remove('active');
+        const f = e.dataTransfer.files[0];
+        if (f && (f.type.startsWith('audio/') || /\.(mp3|wav|flac|ogg|m4a)$/i.test(f.name))) loadAudioFile(f);
+        else if (f) showToast('Please drop a valid audio file.');
+      });
+
+      // Keyboard Shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+        if (e.code === 'Space') { e.preventDefault(); togglePlayPause(); }
+        else if (e.code === 'ArrowRight' && audioEl && audioEl.duration) audioEl.currentTime = Math.min(audioEl.duration, audioEl.currentTime + 5);
+        else if (e.code === 'ArrowLeft' && audioEl && audioEl.duration) audioEl.currentTime = Math.max(0, audioEl.currentTime - 5);
+        else if (e.key === 'h' || e.key === 'H') { document.body.classList.toggle('ui-hidden'); fitCanvasToStage(); }
+      });
+
+      /* --------------------------------------------------------------------------
+         11. INIT
+         -------------------------------------------------------------------------- */
+      window.onload = () => {
+        // Collapse drawer initially on small mobile landscape so canvas is front & center
+        if (window.innerWidth <= 960 || window.innerHeight <= 520) {
+          inspector.classList.add('collapsed');
+          toggleInspectorBtn.classList.remove('active');
+        }
+        const mime = getSupportedMimeType();
+        codecBadge.textContent = mime ? mime.replace('video/', '') : 'Unsupported';
+        syncUIFromConfig();
+        requestAnimationFrame(animationLoop);
+      };
+    })();
+  </script>
+</body>
+</html>
